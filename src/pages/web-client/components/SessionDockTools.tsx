@@ -261,6 +261,8 @@ export function SessionDockTools({
         onUpdateInputMapping={inputClipboard.updateInputMapping}
         inputMode={inputClipboard.inputMode}
         onInputModeChange={inputClipboard.setInputMode}
+        pasteShortcutMode={inputClipboard.pasteShortcutMode}
+        onPasteShortcutModeChange={inputClipboard.setPasteShortcutMode}
         onOpenScreenKeyboard={onOpenScreenKeyboard}
         touchMode={inputClipboard.touchMode}
         onTouchModeChange={inputClipboard.handleTouchModeChange}

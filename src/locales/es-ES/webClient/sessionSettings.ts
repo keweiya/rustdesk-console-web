@@ -185,4 +185,11 @@ export default {
     'Usa el método de entrada de este equipo; el texto confirmado se envía al dispositivo remoto.',
   'webClient.inputModeRemoteHint':
     'Envía pulsaciones físicas al dispositivo remoto; úsalo con su método de entrada, una máquina virtual o la BIOS.',
+  'webClient.pasteShortcut': 'Comportamiento de Ctrl+V',
+  'webClient.pasteShortcutLocal': 'Pegar portapapeles local',
+  'webClient.pasteShortcutRemote': 'Enviar Ctrl+V al remoto',
+  'webClient.pasteShortcutLocalHint':
+    'Ctrl+V envía directamente el contenido del portapapeles de este equipo al dispositivo remoto.',
+  'webClient.pasteShortcutRemoteHint':
+    'Ctrl+V se envía sin cambios a la aplicación remota y usa su portapapeles.',
 };

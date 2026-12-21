@@ -182,4 +182,11 @@ export default {
     'Используйте способ ввода этого компьютера; подтверждённый текст отправляется на удалённое устройство.',
   'webClient.inputModeRemoteHint':
     'Передаёт физические клавиши на удалённое устройство; подходит для его способа ввода, виртуальной машины или BIOS.',
+  'webClient.pasteShortcut': 'Поведение Ctrl+V',
+  'webClient.pasteShortcutLocal': 'Вставка локального буфера',
+  'webClient.pasteShortcutRemote': 'Отправлять Ctrl+V на удалённый',
+  'webClient.pasteShortcutLocalHint':
+    'Ctrl+V напрямую отправляет содержимое буфера обмена этого компьютера на удалённое устройство.',
+  'webClient.pasteShortcutRemoteHint':
+    'Ctrl+V передаётся удалённому приложению без изменений и использует его буфер обмена.',
 };

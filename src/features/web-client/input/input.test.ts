@@ -655,3 +655,251 @@ test('远端按键模式按远端平台发送 Map 键码并配对释放', () => 
     mode: hbb.KeyboardMode.Map,
   });
 });
+
+test('本机输入法模式显式发送命令修饰键，失焦时释放远端按键', () => {
+  const { canvas, sent } = setup('Win32', {
+    inputMode: 'local',
+    onText: () => {},
+  });
+  canvas.dispatchEvent(new Event('pointerenter'));
+  const input = document.querySelector(
+    'textarea[data-web-client-ime]',
+  ) as HTMLTextAreaElement;
+
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ControlLeft',
+      key: 'Control',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'KeyC',
+      key: 'c',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'KeyC',
+      key: 'c',
+      ctrlKey: true,
+      bubbles: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'ControlLeft',
+      key: 'Control',
+      bubbles: true,
+    }),
+  );
+  expect(sent.map((m) => m.keyEvent)).toEqual([
+    {
+      controlKey: hbb.ControlKey.Control,
+      down: true,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [],
+    },
+    {
+      chr: 'c'.codePointAt(0),
+      down: true,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [hbb.ControlKey.Control],
+    },
+    {
+      chr: 'c'.codePointAt(0),
+      down: false,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [hbb.ControlKey.Control],
+    },
+    {
+      controlKey: hbb.ControlKey.Control,
+      down: false,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [],
+    },
+  ]);
+
+  sent.length = 0;
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ControlLeft',
+      key: 'Control',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  input.blur();
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    controlKey: hbb.ControlKey.Control,
+    down: false,
+  });
+});
+
+test('本机输入法模式把 Shift+Tab 作为真实组合键发送，纯文本 Shift 不发送', () => {
+  const texts: string[] = [];
+  const { canvas, sent } = setup('Win32', {
+    inputMode: 'local',
+    onText: (text) => texts.push(text),
+  });
+  canvas.dispatchEvent(new Event('pointerenter'));
+  const input = document.querySelector(
+    'textarea[data-web-client-ime]',
+  ) as HTMLTextAreaElement;
+
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ShiftLeft',
+      key: 'Shift',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(sent).toHaveLength(0);
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'Tab',
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(sent.map((m) => m.keyEvent)).toEqual([
+    {
+      controlKey: hbb.ControlKey.Shift,
+      down: true,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [],
+    },
+    {
+      controlKey: hbb.ControlKey.Tab,
+      down: true,
+      mode: hbb.KeyboardMode.Legacy,
+      modifiers: [hbb.ControlKey.Shift],
+    },
+  ]);
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'Tab',
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'ShiftLeft',
+      key: 'Shift',
+      bubbles: true,
+    }),
+  );
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    controlKey: hbb.ControlKey.Shift,
+    down: false,
+  });
+
+  sent.length = 0;
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ShiftLeft',
+      key: 'Shift',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'KeyA',
+      key: 'A',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  input.dispatchEvent(new InputEvent('input', { data: 'A' }));
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'KeyA',
+      key: 'A',
+      shiftKey: true,
+      bubbles: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'ShiftLeft',
+      key: 'Shift',
+      bubbles: true,
+    }),
+  );
+  expect(texts).toEqual(['A']);
+  expect(sent).toHaveLength(0);
+});
+
+test('本机输入法模式鼠标离开不释放，Ctrl+V 可切换为远端按键', () => {
+  const { canvas, sent } = setup('Win32', {
+    inputMode: 'local',
+    pasteShortcutMode: 'remote',
+    onText: () => {},
+  });
+  canvas.dispatchEvent(new Event('pointerenter'));
+  const input = document.querySelector(
+    'textarea[data-web-client-ime]',
+  ) as HTMLTextAreaElement;
+
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ControlLeft',
+      key: 'Control',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  canvas.dispatchEvent(new Event('pointerleave'));
+  expect(sent).toHaveLength(1);
+
+  input.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'KeyV',
+      key: 'v',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    chr: 'v'.codePointAt(0),
+    down: true,
+    modifiers: [hbb.ControlKey.Control],
+  });
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'KeyV',
+      key: 'v',
+      ctrlKey: true,
+      bubbles: true,
+    }),
+  );
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', {
+      code: 'ControlLeft',
+      key: 'Control',
+      bubbles: true,
+    }),
+  );
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    controlKey: hbb.ControlKey.Control,
+    down: false,
+  });
+});

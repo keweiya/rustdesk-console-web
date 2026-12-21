@@ -33,3 +33,29 @@ export function writeInputMode(mode: InputMode) {
     // Restricted storage: the choice remains active for this session.
   }
 }
+
+export type PasteShortcutMode = 'local' | 'remote';
+
+export const PASTE_SHORTCUT_STORAGE_KEY = 'webClient.pasteShortcutMode';
+
+function isPasteShortcutMode(value: unknown): value is PasteShortcutMode {
+  return value === 'local' || value === 'remote';
+}
+
+export function readPasteShortcutMode(): PasteShortcutMode {
+  try {
+    const stored = window.localStorage?.getItem(PASTE_SHORTCUT_STORAGE_KEY);
+    if (isPasteShortcutMode(stored)) return stored;
+  } catch {
+    // Restricted storage: use the native-like default.
+  }
+  return 'remote';
+}
+
+export function writePasteShortcutMode(mode: PasteShortcutMode) {
+  try {
+    window.localStorage?.setItem(PASTE_SHORTCUT_STORAGE_KEY, mode);
+  } catch {
+    // Restricted storage: the choice remains active for this session.
+  }
+}

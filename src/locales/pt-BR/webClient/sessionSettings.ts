@@ -178,4 +178,11 @@ export default {
     'Use o método de entrada deste computador; o texto confirmado é enviado ao dispositivo remoto.',
   'webClient.inputModeRemoteHint':
     'Envia teclas físicas ao dispositivo remoto; use para o método de entrada remoto, uma VM ou a BIOS.',
+  'webClient.pasteShortcut': 'Comportamento do Ctrl+V',
+  'webClient.pasteShortcutLocal': 'Colar área de transferência local',
+  'webClient.pasteShortcutRemote': 'Enviar Ctrl+V para o remoto',
+  'webClient.pasteShortcutLocalHint':
+    'Ctrl+V envia diretamente o conteúdo da área de transferência deste computador ao dispositivo remoto.',
+  'webClient.pasteShortcutRemoteHint':
+    'Ctrl+V é enviado sem alterações ao aplicativo remoto e usa a área de transferência remota.',
 };

@@ -188,4 +188,11 @@ export default {
     'Utilisez la méthode de saisie de cet ordinateur ; le texte validé est envoyé à l’appareil distant.',
   'webClient.inputModeRemoteHint':
     'Envoie les touches physiques à l’appareil distant ; à utiliser avec sa méthode de saisie, une VM ou le BIOS.',
+  'webClient.pasteShortcut': 'Comportement de Ctrl+V',
+  'webClient.pasteShortcutLocal': 'Collage du presse-papiers local',
+  'webClient.pasteShortcutRemote': 'Envoyer Ctrl+V à distance',
+  'webClient.pasteShortcutLocalHint':
+    'Ctrl+V envoie directement le contenu du presse-papiers de cet ordinateur à l’appareil distant.',
+  'webClient.pasteShortcutRemoteHint':
+    'Ctrl+V est envoyé tel quel à l’application distante et utilise son presse-papiers.',
 };

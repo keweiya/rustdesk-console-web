@@ -180,4 +180,11 @@ export default {
     'Use this computer’s input method. Committed text is sent to the remote device.',
   'webClient.inputModeRemoteHint':
     'Send physical keys to the remote device. Use for the remote input method, a VM, or BIOS.',
+  'webClient.pasteShortcut': 'Ctrl+V behavior',
+  'webClient.pasteShortcutLocal': 'Local clipboard paste',
+  'webClient.pasteShortcutRemote': 'Send Ctrl+V to remote',
+  'webClient.pasteShortcutLocalHint':
+    'Ctrl+V sends this computer’s clipboard content directly to the remote device.',
+  'webClient.pasteShortcutRemoteHint':
+    'Ctrl+V is sent unchanged to the remote application and uses the remote clipboard.',
 };

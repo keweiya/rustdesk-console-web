@@ -160,4 +160,10 @@ export default {
     '使用本机输入法输入，候选词在浏览器中显示，提交后以文字发送到远端。',
   'webClient.inputModeRemoteHint':
     '向远端发送物理按键，适合使用远端输入法、虚拟机或 BIOS。',
+  'webClient.pasteShortcut': 'Ctrl+V 行为',
+  'webClient.pasteShortcutLocal': '本地剪贴板粘贴',
+  'webClient.pasteShortcutRemote': '发送 Ctrl+V 到远端',
+  'webClient.pasteShortcutLocalHint': '按下 Ctrl+V 时直接发送本机剪贴板内容。',
+  'webClient.pasteShortcutRemoteHint':
+    '把 Ctrl+V 原样发给远端应用，使用远端剪贴板。',
 };

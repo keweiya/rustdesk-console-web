@@ -1,4 +1,5 @@
 import { hbb } from '../protocol';
+import type { PasteShortcutMode } from './input-mode';
 import { mapKeycode } from './keycodes';
 import { keyIdentity } from './keys';
 import { isLocalPasteShortcut, localPlatform } from './local-paste';
@@ -18,6 +19,7 @@ export interface RemoteInputOptions {
   inputMode?: RemoteInputMode;
   peerPlatform?: string;
   onText?: (text: string) => void;
+  pasteShortcutMode?: PasteShortcutMode;
 }
 
 export function modifiers(
@@ -65,16 +67,8 @@ function isModifierCode(code: string) {
   return /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code);
 }
 
-function isStandaloneModifier(event: KeyboardEvent) {
-  return (
-    event.key === 'Shift' ||
-    event.key === 'Control' ||
-    event.key === 'Alt' ||
-    event.key === 'Meta' ||
-    event.key === 'AltGraph' ||
-    event.key === 'CapsLock' ||
-    event.key === 'OS'
-  );
+function isShiftCode(code: string) {
+  return code === 'ShiftLeft' || code === 'ShiftRight';
 }
 
 function isLocalTextKey(event: KeyboardEvent) {
@@ -129,7 +123,9 @@ export class RemoteInput {
   private abort = new AbortController();
   private inputMode: RemoteInputMode;
   private peerPlatform?: string;
+  private pasteShortcutMode: PasteShortcutMode;
   private readonly onText?: (text: string) => void;
+  private pendingModifiers = new Map<string, hbb.IKeyEvent>();
   private textInput?: HTMLTextAreaElement;
   private composing = false;
   private compositionJustEnded = false;
@@ -148,6 +144,7 @@ export class RemoteInput {
   ) {
     this.inputMode = options.inputMode ?? 'legacy';
     this.peerPlatform = options.peerPlatform;
+    this.pasteShortcutMode = options.pasteShortcutMode ?? 'local';
     this.onText = options.onText;
 
     const optionsBag = { signal: this.abort.signal };
@@ -176,6 +173,7 @@ export class RemoteInput {
       passive: false,
     });
     window.addEventListener('blur', this.release, optionsBag);
+    window.addEventListener('pagehide', this.release, optionsBag);
     document.addEventListener(
       'visibilitychange',
       () => {
@@ -203,6 +201,10 @@ export class RemoteInput {
 
   setPeerPlatform(platform?: string) {
     this.peerPlatform = platform;
+  }
+
+  setPasteShortcutMode(mode: PasteShortcutMode) {
+    this.pasteShortcutMode = mode;
   }
 
   getInputElement(): HTMLElement | undefined {
@@ -380,7 +382,21 @@ export class RemoteInput {
 
     if (this.inputMode === 'local' && event.target === this.textInput) {
       if (event.isComposing || event.keyCode === 229 || this.composing) return;
-      if (isStandaloneModifier(event)) return;
+      if (isShiftCode(event.code)) {
+        if (!this.keys.has(event.code)) {
+          const modifier = keyIdentity(event.code, event.key);
+          if (modifier) this.pendingModifiers.set(event.code, modifier);
+        }
+        return;
+      }
+      if (event.key === 'AltGraph') {
+        if (!this.keys.has(event.code)) {
+          const modifier = keyIdentity(event.code, event.key);
+          if (modifier) this.pendingModifiers.set(event.code, modifier);
+        }
+        return;
+      }
+      if (event.key === 'CapsLock') return;
       if (!hasSticky && isLocalTextKey(event)) {
         if (event.target !== this.textInput) this.focusInput();
         return;
@@ -403,8 +419,12 @@ export class RemoteInput {
         (event.key === 'Dead' || event.key === 'Process'))
     )
       return;
-    // 交给浏览器产生真实 paste 事件；提前发送 V 会粘贴远端的旧内容。
-    if (!hasSticky && isLocalPasteShortcut(event, this.platform)) {
+    // 本地粘贴策略让浏览器产生真实 paste 事件；远端策略则把 Ctrl+V 原样发送。
+    if (
+      !hasSticky &&
+      this.pasteShortcutMode === 'local' &&
+      isLocalPasteShortcut(event, this.platform)
+    ) {
       this.release();
       return;
     }
@@ -431,6 +451,24 @@ export class RemoteInput {
     if (!key) return;
     event.preventDefault();
     this.onActivity();
+
+    const promotedModifiers: hbb.ControlKey[] = [];
+    for (const [code, modifier] of this.pendingModifiers) {
+      const heldMods = modifiers(event, code);
+      this.send({
+        keyEvent: {
+          ...modifier,
+          down: true,
+          mode: hbb.KeyboardMode.Legacy,
+          modifiers: heldMods,
+        },
+      });
+      this.keys.set(code, modifier);
+      if (modifier.controlKey != null)
+        promotedModifiers.push(modifier.controlKey);
+    }
+    this.pendingModifiers.clear();
+
     const syntheticMods: hbb.ControlKey[] = [];
     if (pendingSticky.length > 0) {
       const heldMods = modifiers(event);
@@ -457,7 +495,7 @@ export class RemoteInput {
       this.stickyModifiers?.clear();
     }
     const mergedModifiers = modifiers(event, event.code);
-    for (const mod of activeSticky) {
+    for (const mod of [...promotedModifiers, ...activeSticky]) {
       if (!mergedModifiers.includes(mod)) mergedModifiers.push(mod);
     }
     this.keys.set(event.code, key);
@@ -472,6 +510,7 @@ export class RemoteInput {
   };
 
   private keyup = (event: KeyboardEvent) => {
+    if (this.pendingModifiers.delete(event.code)) return;
     const key = this.keys.get(event.code);
     if (!key) return;
     event.preventDefault();
@@ -558,7 +597,9 @@ export class RemoteInput {
 
   private leave = () => {
     this.pointerInside = false;
-    // 捕获中的拖动允许继续；普通离开则交还本机键盘。
+    // legacy keeps the historical hover-release behaviour. The local/remote
+    // modes release on real focus loss only, matching a native remote window.
+    if (this.inputMode !== 'legacy') return;
     if (this.buttons.size) return;
     this.release();
     if (document.activeElement === this.canvas) this.canvas.blur();
@@ -639,6 +680,7 @@ export class RemoteInput {
       });
     }
     this.latchedForKeys.clear();
+    this.pendingModifiers.clear();
     this.releaseButtons();
     this.cancelComposition();
   };

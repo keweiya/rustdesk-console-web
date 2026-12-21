@@ -1,7 +1,10 @@
 import { ControlOutlined } from '@ant-design/icons';
 import { Button, Switch } from 'antd';
 import React from 'react';
-import type { InputMode } from '@/features/web-client/input/input-mode';
+import type {
+  InputMode,
+  PasteShortcutMode,
+} from '@/features/web-client/input/input-mode';
 import type { InputMapping } from '@/features/web-client/input/mapping';
 import type { TouchMode } from '@/features/web-client/input/touch';
 import type { SessionCommand } from '@/features/web-client/worker/contract';
@@ -40,6 +43,8 @@ export interface InputPanelProps {
   onUpdateInputMapping: (change: Partial<InputMapping>) => void;
   inputMode: InputMode;
   onInputModeChange: (mode: InputMode) => void;
+  pasteShortcutMode: PasteShortcutMode;
+  onPasteShortcutModeChange: (mode: PasteShortcutMode) => void;
   onOpenScreenKeyboard: () => void;
   touchMode: TouchMode;
   onTouchModeChange: (mode: TouchMode) => void;
@@ -65,6 +70,8 @@ export function InputIslandPanel({
   onUpdateInputMapping,
   inputMode,
   onInputModeChange,
+  pasteShortcutMode,
+  onPasteShortcutModeChange,
   onOpenScreenKeyboard,
   touchMode,
   onTouchModeChange,
@@ -243,6 +250,43 @@ export function InputIslandPanel({
                   'captureNonFullscreenHint',
                   'Outside fullscreen: some shortcuts may act on this computer or browser.',
                 )}
+        </p>
+      </section>
+
+      <section className={styles.panelSection}>
+        <h4>{text('pasteShortcut', 'Ctrl+V behavior')}</h4>
+        <fieldset
+          className={styles.segmentGroup}
+          aria-label={text('pasteShortcut', 'Ctrl+V behavior')}
+        >
+          {(
+            [
+              ['local', 'pasteShortcutLocal', 'Local clipboard paste'],
+              ['remote', 'pasteShortcutRemote', 'Send Ctrl+V to remote'],
+            ] as const
+          ).map(([value, key, fallback]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={pasteShortcutMode === value}
+              data-paste-shortcut-mode={value}
+              disabled={!inputAllowed || !displayReady}
+              onClick={() => onPasteShortcutModeChange(value)}
+            >
+              {text(key, fallback)}
+            </button>
+          ))}
+        </fieldset>
+        <p className={styles.panelHint}>
+          {pasteShortcutMode === 'local'
+            ? text(
+                'pasteShortcutLocalHint',
+                'Ctrl+V sends this computer’s clipboard content directly to the remote device.',
+              )
+            : text(
+                'pasteShortcutRemoteHint',
+                'Ctrl+V is sent unchanged to the remote application and uses the remote clipboard.',
+              )}
         </p>
       </section>
 

@@ -7,7 +7,10 @@ import type {
 import type { CredentialStatus } from '@/features/web-client/core/remembered-credentials';
 import type { ViewOptions } from '@/features/web-client/core/session';
 import type { RemoteDisplay } from '@/features/web-client/input/input';
-import type { InputMode } from '@/features/web-client/input/input-mode';
+import type {
+  InputMode,
+  PasteShortcutMode,
+} from '@/features/web-client/input/input-mode';
 import type { InputMapping } from '@/features/web-client/input/mapping';
 import type { TouchMode, Viewport } from '@/features/web-client/input/touch';
 import type { hbb } from '@/features/web-client/protocol';
@@ -102,6 +105,8 @@ export interface IslandPanelsProps {
   onUpdateInputMapping: (change: Partial<InputMapping>) => void;
   inputMode: InputMode;
   onInputModeChange: (mode: InputMode) => void;
+  pasteShortcutMode: PasteShortcutMode;
+  onPasteShortcutModeChange: (mode: PasteShortcutMode) => void;
   onOpenScreenKeyboard: () => void;
   touchMode: TouchMode;
   onTouchModeChange: (mode: TouchMode) => void;
@@ -208,6 +213,8 @@ export function IslandPanels(props: IslandPanelsProps) {
         onUpdateInputMapping={props.onUpdateInputMapping}
         inputMode={props.inputMode}
         onInputModeChange={props.onInputModeChange}
+        pasteShortcutMode={props.pasteShortcutMode}
+        onPasteShortcutModeChange={props.onPasteShortcutModeChange}
         onOpenScreenKeyboard={props.onOpenScreenKeyboard}
         touchMode={props.touchMode}
         onTouchModeChange={props.onTouchModeChange}

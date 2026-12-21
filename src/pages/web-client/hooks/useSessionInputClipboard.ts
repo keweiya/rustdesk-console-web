@@ -11,8 +11,11 @@ import {
 } from '@/features/web-client/input/input';
 import {
   type InputMode,
+  type PasteShortcutMode,
   readInputMode,
+  readPasteShortcutMode,
   writeInputMode,
+  writePasteShortcutMode,
 } from '@/features/web-client/input/input-mode';
 import {
   type KeyboardLockState,
@@ -161,6 +164,10 @@ export function useSessionInputClipboard({
   );
   const inputModeRef = useRef(inputMode);
   inputModeRef.current = inputMode;
+  const [pasteShortcutMode, setPasteShortcutModeState] =
+    useState<PasteShortcutMode>(() => readPasteShortcutMode());
+  const pasteShortcutModeRef = useRef(pasteShortcutMode);
+  pasteShortcutModeRef.current = pasteShortcutMode;
   const peerPlatformRef = useRef(peerPlatform);
   peerPlatformRef.current = peerPlatform;
   const [keyboardOpen, setKeyboardOpen] = useState(false);
@@ -304,6 +311,7 @@ export function useSessionInputClipboard({
       {
         inputMode: inputModeRef.current,
         peerPlatform: peerPlatformRef.current,
+        pasteShortcutMode: pasteShortcutModeRef.current,
         onText: (value) => post({ type: 'text', text: value }),
       },
     );
@@ -332,11 +340,23 @@ export function useSessionInputClipboard({
       input.current.setPeerPlatform(peerPlatform);
   }, [peerPlatform]);
 
+  useEffect(() => {
+    if (typeof input.current?.setPasteShortcutMode === 'function')
+      input.current.setPasteShortcutMode(pasteShortcutMode);
+  }, [pasteShortcutMode]);
+
   const setInputMode = useCallback((mode: InputMode) => {
     setInputModeState(mode);
     writeInputMode(mode);
     if (typeof input.current?.setInputMode === 'function')
       input.current.setInputMode(mode);
+  }, []);
+
+  const setPasteShortcutMode = useCallback((mode: PasteShortcutMode) => {
+    setPasteShortcutModeState(mode);
+    writePasteShortcutMode(mode);
+    if (typeof input.current?.setPasteShortcutMode === 'function')
+      input.current.setPasteShortcutMode(mode);
   }, []);
 
   useEffect(() => {
@@ -899,6 +919,8 @@ export function useSessionInputClipboard({
     inputMapping,
     inputMode,
     setInputMode,
+    pasteShortcutMode,
+    setPasteShortcutMode,
     focusInput: focusInputTarget,
     touchMode,
     keyboardOpen,

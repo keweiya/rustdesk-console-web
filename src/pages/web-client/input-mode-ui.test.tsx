@@ -20,6 +20,7 @@ afterEach(() => {
 
 test('键鼠面板可切换本机输入法与远端按键模式', () => {
   const onChange = jest.fn();
+  const onPasteChange = jest.fn();
   const { rerender } = render(
     <InputIslandPanel
       open
@@ -35,6 +36,8 @@ test('键鼠面板可切换本机输入法与远端按键模式', () => {
       onUpdateInputMapping={() => {}}
       inputMode="local"
       onInputModeChange={onChange}
+      pasteShortcutMode="remote"
+      onPasteShortcutModeChange={onPasteChange}
       onOpenScreenKeyboard={() => {}}
       touchMode="pointer"
       onTouchModeChange={() => {}}
@@ -47,6 +50,14 @@ test('键鼠面板可切换本机输入法与远端按键模式', () => {
   expect(remote.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(remote);
   expect(onChange).toHaveBeenCalledWith('remote');
+  const remotePaste = screen.getByRole('button', {
+    name: 'Send Ctrl+V to remote',
+  });
+  expect(remotePaste.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Local clipboard paste' }),
+  );
+  expect(onPasteChange).toHaveBeenCalledWith('local');
 
   rerender(
     <InputIslandPanel
@@ -63,6 +74,8 @@ test('键鼠面板可切换本机输入法与远端按键模式', () => {
       onUpdateInputMapping={() => {}}
       inputMode="remote"
       onInputModeChange={onChange}
+      pasteShortcutMode="local"
+      onPasteShortcutModeChange={onPasteChange}
       onOpenScreenKeyboard={() => {}}
       touchMode="pointer"
       onTouchModeChange={() => {}}
