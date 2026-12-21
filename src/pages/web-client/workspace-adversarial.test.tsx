@@ -795,7 +795,8 @@ test('[P2] 换设备清除旧名称并展示 ID、剪贴板字节校验与防丢
     const desktopCanvas = screen.getByLabelText(
       'Remote desktop. Focus to send keyboard and mouse input.',
     );
-    expect(document.activeElement).toBe(desktopCanvas);
+    const imeInput = document.querySelector('textarea[data-web-client-ime]');
+    expect(document.activeElement).toBe(imeInput ?? desktopCanvas);
   } finally {
     HTMLElement.prototype.requestFullscreen = originalRequestFs;
     if (originalFsDesc)

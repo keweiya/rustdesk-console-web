@@ -1,4 +1,5 @@
 import { hbb } from '../protocol';
+import { mapKeycode } from './keycodes';
 import { keyIdentity } from './keys';
 import { isLocalPasteShortcut, localPlatform } from './local-paste';
 
@@ -9,6 +10,15 @@ export interface RemoteDisplay {
   height: number;
 }
 type Input = { keyEvent?: hbb.IKeyEvent; mouseEvent?: hbb.IMouseEvent };
+
+/** legacy keeps the historical behaviour; remote sends physical Map-mode keys. */
+export type RemoteInputMode = 'legacy' | 'local' | 'remote';
+
+export interface RemoteInputOptions {
+  inputMode?: RemoteInputMode;
+  peerPlatform?: string;
+  onText?: (text: string) => void;
+}
 
 export function modifiers(
   event: {
@@ -55,6 +65,47 @@ function isModifierCode(code: string) {
   return /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(code);
 }
 
+function isStandaloneModifier(event: KeyboardEvent) {
+  return (
+    event.key === 'Shift' ||
+    event.key === 'Control' ||
+    event.key === 'Alt' ||
+    event.key === 'Meta' ||
+    event.key === 'AltGraph' ||
+    event.key === 'CapsLock' ||
+    event.key === 'OS'
+  );
+}
+
+function isLocalTextKey(event: KeyboardEvent) {
+  const altGraph =
+    typeof event.getModifierState === 'function' &&
+    event.getModifierState('AltGraph');
+  if (altGraph) return event.key.length === 1;
+  if (event.ctrlKey || event.altKey || event.metaKey) return false;
+  if (event.key === 'Dead' || event.key === 'Process') return true;
+  return event.key.length === 1;
+}
+
+function chunkText(text: string, maxBytes = 4096): string[] {
+  const encoder = new TextEncoder();
+  const chunks: string[] = [];
+  let chunk = '';
+  let bytes = 0;
+  for (const char of text) {
+    const size = encoder.encode(char).byteLength;
+    if (bytes + size > maxBytes && chunk) {
+      chunks.push(chunk);
+      chunk = '';
+      bytes = 0;
+    }
+    chunk += char;
+    bytes += size;
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
 function isPhysicalModifierHeld(
   event: {
     altKey: boolean;
@@ -76,6 +127,15 @@ export class RemoteInput {
   private latchedForKeys = new Map<string, hbb.ControlKey[]>();
   private buttons = new Set<number>();
   private abort = new AbortController();
+  private inputMode: RemoteInputMode;
+  private peerPlatform?: string;
+  private readonly onText?: (text: string) => void;
+  private textInput?: HTMLTextAreaElement;
+  private composing = false;
+  private compositionJustEnded = false;
+  private compositionTimer?: ReturnType<typeof setTimeout>;
+  private pointerPosition?: { x: number; y: number };
+  private pointerInside = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -84,36 +144,227 @@ export class RemoteInput {
     private readonly onActivity: () => void = () => {},
     private readonly platform: string = localPlatform(),
     private readonly stickyModifiers?: StickyModifiersSource,
+    options: RemoteInputOptions = {},
   ) {
-    const options = { signal: this.abort.signal };
-    canvas.addEventListener('keydown', this.keydown, options);
-    canvas.addEventListener('keyup', this.keyup, options);
-    canvas.addEventListener('pointerdown', this.pointerdown, options);
-    canvas.addEventListener('pointerup', this.pointerup, options);
-    canvas.addEventListener('pointermove', this.pointermove, options);
-    canvas.addEventListener('pointerenter', this.enter, options);
-    canvas.addEventListener('pointerleave', this.leave, options);
-    canvas.addEventListener('pointercancel', this.release, options);
-    canvas.addEventListener('lostpointercapture', this.releaseButtons, options);
-    canvas.addEventListener('blur', this.release, options);
+    this.inputMode = options.inputMode ?? 'legacy';
+    this.peerPlatform = options.peerPlatform;
+    this.onText = options.onText;
+
+    const optionsBag = { signal: this.abort.signal };
+    canvas.addEventListener('keydown', this.keydown, optionsBag);
+    canvas.addEventListener('focus', this.onCanvasFocus, optionsBag);
+    canvas.addEventListener('keyup', this.keyup, optionsBag);
+    canvas.addEventListener('pointerdown', this.pointerdown, optionsBag);
+    canvas.addEventListener('pointerup', this.pointerup, optionsBag);
+    canvas.addEventListener('pointermove', this.pointermove, optionsBag);
+    canvas.addEventListener('pointerenter', this.enter, optionsBag);
+    canvas.addEventListener('pointerleave', this.leave, optionsBag);
+    canvas.addEventListener('pointercancel', this.release, optionsBag);
+    canvas.addEventListener(
+      'lostpointercapture',
+      this.releaseButtons,
+      optionsBag,
+    );
+    canvas.addEventListener('blur', this.release, optionsBag);
     canvas.addEventListener(
       'contextmenu',
       (event) => event.preventDefault(),
-      options,
+      optionsBag,
     );
     canvas.addEventListener('wheel', this.wheel, {
-      ...options,
+      ...optionsBag,
       passive: false,
     });
-    window.addEventListener('blur', this.release, options);
+    window.addEventListener('blur', this.release, optionsBag);
     document.addEventListener(
       'visibilitychange',
       () => {
         if (document.hidden) this.release();
       },
-      options,
+      optionsBag,
     );
+
+    if (this.inputMode === 'local') this.ensureTextInput();
   }
+
+  setInputMode(mode: RemoteInputMode) {
+    if (mode === this.inputMode) return;
+    this.release();
+    const wasTextInputActive = document.activeElement === this.textInput;
+    this.inputMode = mode;
+    if (mode === 'local') {
+      this.ensureTextInput();
+      if (wasTextInputActive || this.pointerInside) this.focusInput();
+    } else {
+      this.removeTextInput();
+      if (wasTextInputActive) this.canvas.focus({ preventScroll: true });
+    }
+  }
+
+  setPeerPlatform(platform?: string) {
+    this.peerPlatform = platform;
+  }
+
+  getInputElement(): HTMLElement | undefined {
+    return this.inputMode === 'local' ? this.textInput : this.canvas;
+  }
+
+  focusInput(position?: { x: number; y: number }) {
+    if (this.inputMode === 'local') {
+      const input = this.ensureTextInput();
+      this.positionTextInput(position);
+      input.focus({ preventScroll: true });
+      return;
+    }
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  private ensureTextInput() {
+    if (this.textInput) return this.textInput;
+    const input = document.createElement('textarea');
+    input.dataset.webClientIme = 'true';
+    input.setAttribute('aria-label', 'Remote keyboard input');
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.tabIndex = -1;
+    input.style.position = 'fixed';
+    input.style.left = '0';
+    input.style.top = '0';
+    input.style.width = '1px';
+    input.style.height = '1px';
+    input.style.margin = '0';
+    input.style.padding = '0';
+    input.style.border = '0';
+    input.style.background = 'transparent';
+    input.style.color = 'transparent';
+    input.style.caretColor = 'transparent';
+    input.style.outline = 'none';
+    input.style.resize = 'none';
+    input.style.overflow = 'hidden';
+    input.style.pointerEvents = 'none';
+    input.style.zIndex = '2147483647';
+    input.addEventListener('compositionstart', this.onCompositionStart);
+    input.addEventListener('compositionupdate', this.onCompositionUpdate);
+    input.addEventListener('compositionend', this.onCompositionEnd);
+    input.addEventListener('input', this.onTextInput);
+    input.addEventListener('keydown', this.keydown);
+    input.addEventListener('keyup', this.keyup);
+    input.addEventListener('blur', this.onTextBlur);
+    document.body.appendChild(input);
+    this.textInput = input;
+    return input;
+  }
+
+  private removeTextInput() {
+    const input = this.textInput;
+    if (!input) return;
+    input.removeEventListener('compositionstart', this.onCompositionStart);
+    input.removeEventListener('compositionupdate', this.onCompositionUpdate);
+    input.removeEventListener('compositionend', this.onCompositionEnd);
+    input.removeEventListener('input', this.onTextInput);
+    input.removeEventListener('keydown', this.keydown);
+    input.removeEventListener('keyup', this.keyup);
+    input.removeEventListener('blur', this.onTextBlur);
+    input.remove();
+    this.textInput = undefined;
+    this.cancelComposition();
+  }
+
+  private positionTextInput(position?: { x: number; y: number }) {
+    if (!this.textInput) return;
+    const point = position ?? this.pointerPosition;
+    let x = 0;
+    let y = 0;
+    if (point) {
+      x = point.x;
+      y = point.y;
+    } else {
+      const rect = this.canvas.getBoundingClientRect();
+      x = rect.left + 8;
+      y = rect.top + 8;
+    }
+    const width = window.innerWidth || 1024;
+    const height = window.innerHeight || 768;
+    this.textInput.style.left = `${Math.max(0, Math.min(width - 1, x))}px`;
+    this.textInput.style.top = `${Math.max(0, Math.min(height - 1, y))}px`;
+  }
+
+  private cancelComposition() {
+    this.composing = false;
+    this.compositionJustEnded = false;
+    if (this.compositionTimer) {
+      clearTimeout(this.compositionTimer);
+      this.compositionTimer = undefined;
+    }
+    if (this.textInput) this.textInput.value = '';
+  }
+
+  private commitText(text: string) {
+    if (!text) return;
+    this.onActivity();
+    for (const chunk of chunkText(text)) {
+      if (this.onText) this.onText(chunk);
+      else
+        this.send({
+          keyEvent: {
+            seq: chunk,
+            press: true,
+            mode: hbb.KeyboardMode.Legacy,
+          },
+        });
+    }
+  }
+
+  private onCompositionStart = () => {
+    this.composing = true;
+    this.compositionJustEnded = false;
+    if (this.compositionTimer) {
+      clearTimeout(this.compositionTimer);
+      this.compositionTimer = undefined;
+    }
+  };
+
+  private onCompositionUpdate = () => {};
+
+  private onCompositionEnd = (event: CompositionEvent) => {
+    this.composing = false;
+    const text = event.data || this.textInput?.value || '';
+    this.commitText(text);
+    if (this.textInput) this.textInput.value = '';
+    this.compositionJustEnded = true;
+    if (this.compositionTimer) clearTimeout(this.compositionTimer);
+    this.compositionTimer = setTimeout(() => {
+      this.compositionJustEnded = false;
+      this.compositionTimer = undefined;
+    }, 0);
+  };
+
+  private onTextInput = (event: Event) => {
+    const inputEvent = event as InputEvent;
+    if (this.composing || inputEvent.isComposing) return;
+    if (this.compositionJustEnded) {
+      this.compositionJustEnded = false;
+      if (this.textInput) this.textInput.value = '';
+      return;
+    }
+    const data =
+      typeof inputEvent.data === 'string'
+        ? inputEvent.data
+        : this.textInput?.value || '';
+    this.commitText(data);
+    if (this.textInput) this.textInput.value = '';
+  };
+
+  private onTextBlur = () => {
+    this.release();
+  };
+
+  private onCanvasFocus = () => {
+    if (this.inputMode === 'local' && document.activeElement === this.canvas)
+      this.focusInput();
+  };
 
   private keydown = (event: KeyboardEvent) => {
     const existingLatched = this.latchedForKeys.get(event.code);
@@ -126,14 +377,30 @@ export class RemoteInput {
     const hasCommandSticky = activeSticky.some(
       (mod) => mod !== hbb.ControlKey.Shift,
     );
+
+    if (this.inputMode === 'local' && event.target === this.textInput) {
+      if (event.isComposing || event.keyCode === 229 || this.composing) return;
+      if (isStandaloneModifier(event)) return;
+      if (!hasSticky && isLocalTextKey(event)) {
+        if (event.target !== this.textInput) this.focusInput();
+        return;
+      }
+    }
+
     const shortcut =
       !event.isComposing &&
       !event.getModifierState('AltGraph') &&
       (event.ctrlKey || event.altKey || event.metaKey || hasCommandSticky) &&
       /^Key[A-Z]$/.test(event.code);
+    const mappedKey =
+      this.inputMode === 'remote' && !hasSticky
+        ? mapKeycode(this.peerPlatform, event.code)
+        : undefined;
     if (
       event.isComposing ||
-      (!shortcut && (event.key === 'Dead' || event.key === 'Process'))
+      (mappedKey === undefined &&
+        !shortcut &&
+        (event.key === 'Dead' || event.key === 'Process'))
     )
       return;
     // 交给浏览器产生真实 paste 事件；提前发送 V 会粘贴远端的旧内容。
@@ -157,8 +424,10 @@ export class RemoteInput {
         : event.key;
     const key: hbb.IKeyEvent | undefined =
       this.keys.get(event.code) ||
-      keyIdentity(event.code, effectiveKey, shortcut) ||
-      keyIdentity(event.code, event.key, shortcut);
+      (mappedKey !== undefined
+        ? { chr: mappedKey, mode: hbb.KeyboardMode.Map }
+        : keyIdentity(event.code, effectiveKey, shortcut) ||
+          keyIdentity(event.code, event.key, shortcut));
     if (!key) return;
     event.preventDefault();
     this.onActivity();
@@ -196,11 +465,12 @@ export class RemoteInput {
       keyEvent: {
         ...key,
         down: true,
-        mode: hbb.KeyboardMode.Legacy,
+        mode: key.mode ?? hbb.KeyboardMode.Legacy,
         modifiers: mergedModifiers,
       },
     });
   };
+
   private keyup = (event: KeyboardEvent) => {
     const key = this.keys.get(event.code);
     if (!key) return;
@@ -218,7 +488,7 @@ export class RemoteInput {
       keyEvent: {
         ...key,
         down: false,
-        mode: hbb.KeyboardMode.Legacy,
+        mode: key.mode ?? hbb.KeyboardMode.Legacy,
         modifiers: mergedModifiers,
       },
     });
@@ -240,7 +510,10 @@ export class RemoteInput {
       }
     }
   };
+
   private pointermove = (event: PointerEvent) => {
+    if (typeof event.clientX === 'number' && typeof event.clientY === 'number')
+      this.pointerPosition = { x: event.clientX, y: event.clientY };
     if (event.pointerType === 'touch') return;
     const point = remotePoint(
       event.clientX,
@@ -257,8 +530,17 @@ export class RemoteInput {
     // Chorded button changes arrive as pointermove, not pointerdown/up.
     if (this.buttons.size) this.syncButtons(event);
   };
-  private enter = () => {
+
+  private enter = (event: PointerEvent) => {
+    this.pointerInside = true;
+    if (
+      event &&
+      typeof event.clientX === 'number' &&
+      typeof event.clientY === 'number'
+    )
+      this.pointerPosition = { x: event.clientX, y: event.clientY };
     const active = document.activeElement;
+    if (active === this.textInput) return;
     if (active !== this.canvas && active instanceof Element) {
       const hidden = active.closest('[hidden], [aria-hidden="true"]');
       const closedToolbar = active.closest(
@@ -271,14 +553,18 @@ export class RemoteInput {
       if (!hidden && (editing || (active.closest('button') && !closedToolbar)))
         return;
     }
-    this.canvas.focus({ preventScroll: true });
+    this.focusInput();
   };
+
   private leave = () => {
+    this.pointerInside = false;
     // 捕获中的拖动允许继续；普通离开则交还本机键盘。
     if (this.buttons.size) return;
     this.release();
     if (document.activeElement === this.canvas) this.canvas.blur();
+    if (document.activeElement === this.textInput) this.textInput.blur();
   };
+
   private syncButtons(event: PointerEvent) {
     for (const button of [1, 2, 4]) {
       const down = !!(event.buttons & button);
@@ -293,15 +579,18 @@ export class RemoteInput {
       });
     }
   }
+
   private pointerdown = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
     if (event.button < 0 || event.button > 2) return;
     event.preventDefault();
-    this.canvas.focus();
+    this.pointerPosition = { x: event.clientX, y: event.clientY };
+    this.focusInput({ x: event.clientX, y: event.clientY });
     this.canvas.setPointerCapture(event.pointerId);
     this.pointermove(event);
     this.syncButtons(event);
   };
+
   private pointerup = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
     if (!this.buttons.size) return;
@@ -310,6 +599,7 @@ export class RemoteInput {
     if (!this.buttons.size && this.canvas.hasPointerCapture(event.pointerId))
       this.canvas.releasePointerCapture(event.pointerId);
   };
+
   private wheel = (event: WheelEvent) => {
     event.preventDefault();
     this.send({
@@ -321,10 +611,15 @@ export class RemoteInput {
       },
     });
   };
+
   release = () => {
     for (const key of this.keys.values())
       this.send({
-        keyEvent: { ...key, down: false, mode: hbb.KeyboardMode.Legacy },
+        keyEvent: {
+          ...key,
+          down: false,
+          mode: key.mode ?? hbb.KeyboardMode.Legacy,
+        },
       });
     this.keys.clear();
     const uniqueMods: hbb.ControlKey[] = [];
@@ -345,14 +640,18 @@ export class RemoteInput {
     }
     this.latchedForKeys.clear();
     this.releaseButtons();
+    this.cancelComposition();
   };
+
   private releaseButtons = () => {
     for (const button of this.buttons)
       this.send({ mouseEvent: { mask: 2 | (button << 3) } });
     this.buttons.clear();
   };
+
   dispose() {
     this.release();
+    this.removeTextInput();
     this.abort.abort();
   }
 }

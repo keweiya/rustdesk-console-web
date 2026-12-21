@@ -28,6 +28,7 @@ export class RemoteKeyboardLock {
     private readonly keyboard: KeyboardApi | undefined = (
       navigator as Navigator & { keyboard?: KeyboardApi }
     ).keyboard,
+    private readonly inputElement?: () => HTMLElement | null | undefined,
   ) {
     const options = { signal: this.abort.signal };
     canvas.addEventListener('focus', this.activate, options);
@@ -36,15 +37,19 @@ export class RemoteKeyboardLock {
     window.addEventListener('blur', this.release, options);
     document.addEventListener('visibilitychange', this.changed, options);
     document.addEventListener('fullscreenchange', this.changed, options);
+    document.addEventListener('focusin', this.changed, options);
+    document.addEventListener('focusout', this.changed, options);
   }
   private eligible() {
+    const active = document.activeElement;
+    const input = this.inputElement?.();
     return (
       !this.disposed &&
       this.allowed() &&
       !document.hidden &&
       document.hasFocus() &&
       document.fullscreenElement === this.workspace &&
-      document.activeElement === this.canvas
+      (active === this.canvas || (!!input && active === input))
     );
   }
   private changed = () => {

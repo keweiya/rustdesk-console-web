@@ -251,6 +251,7 @@ export const RemoteSessionPane = forwardRef<
     onEndCall: advanced.endCall,
     setViewport: displayMedia.setViewport,
     viewportRef: displayMedia.viewportRef,
+    peerPlatform: lifecycle.peerPlatform,
     text,
   });
 
@@ -448,7 +449,7 @@ export const RemoteSessionPane = forwardRef<
       !document.hidden &&
       document.hasFocus()
     ) {
-      displayMedia.canvas.current?.focus({ preventScroll: true });
+      inputClipboard.focusInput();
     }
   };
 

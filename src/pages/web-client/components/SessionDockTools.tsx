@@ -259,6 +259,8 @@ export function SessionDockTools({
         onToggleCapture={inputClipboard.toggleCapture}
         inputMapping={inputClipboard.inputMapping}
         onUpdateInputMapping={inputClipboard.updateInputMapping}
+        inputMode={inputClipboard.inputMode}
+        onInputModeChange={inputClipboard.setInputMode}
         onOpenScreenKeyboard={onOpenScreenKeyboard}
         touchMode={inputClipboard.touchMode}
         onTouchModeChange={inputClipboard.handleTouchModeChange}

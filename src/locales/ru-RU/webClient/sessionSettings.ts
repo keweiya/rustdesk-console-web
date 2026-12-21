@@ -175,4 +175,11 @@ export default {
   'webClient.qualityBalanced': 'Сбалансированно',
   'webClient.qualityBest': 'Лучшее качество',
   'webClient.frameRate': 'Предел FPS',
+  'webClient.inputMode': 'Режим ввода',
+  'webClient.inputModeLocal': 'Локальный ввод',
+  'webClient.inputModeRemote': 'Удалённые клавиши',
+  'webClient.inputModeLocalHint':
+    'Используйте способ ввода этого компьютера; подтверждённый текст отправляется на удалённое устройство.',
+  'webClient.inputModeRemoteHint':
+    'Передаёт физические клавиши на удалённое устройство; подходит для его способа ввода, виртуальной машины или BIOS.',
 };

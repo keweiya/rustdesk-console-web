@@ -225,3 +225,26 @@ test('旧请求拒绝后仅继续仍有资格的排队实例', async () => {
   expect(status).toHaveBeenLastCalledWith('locked');
   expect(f.status).toHaveBeenLastCalledWith('idle');
 });
+
+test('本地输入法隐藏输入框获得焦点时也能锁定并在失焦后释放', async () => {
+  const f = setup();
+  const input = document.createElement('textarea');
+  f.workspace.append(input);
+  const lock = new RemoteKeyboardLock(
+    f.canvas,
+    f.workspace,
+    () => true,
+    f.status,
+    f.keyboard,
+    () => input,
+  );
+  cleanup.push(() => lock.dispose());
+  f.full(true);
+  input.focus();
+  await settle();
+  expect(f.keyboard.lock).toHaveBeenCalledTimes(1);
+  expect(f.status).toHaveBeenLastCalledWith('locked');
+  input.blur();
+  expect(f.status).toHaveBeenLastCalledWith('idle');
+  expect(f.keyboard.unlock).toHaveBeenCalled();
+});

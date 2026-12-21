@@ -10,6 +10,11 @@ import {
   RemoteInput,
 } from '@/features/web-client/input/input';
 import {
+  type InputMode,
+  readInputMode,
+  writeInputMode,
+} from '@/features/web-client/input/input-mode';
+import {
   type KeyboardLockState,
   RemoteKeyboardLock,
 } from '@/features/web-client/input/keyboard-lock';
@@ -91,6 +96,7 @@ export function useSessionInputClipboard({
   onEndCall,
   setViewport,
   viewportRef,
+  peerPlatform,
   text,
 }: {
   post: (command: SessionCommand, owner?: number) => void;
@@ -115,6 +121,7 @@ export function useSessionInputClipboard({
   onEndCall: () => void;
   setViewport: React.Dispatch<React.SetStateAction<Viewport>>;
   viewportRef: React.MutableRefObject<Viewport>;
+  peerPlatform?: string;
   text: TextFn;
 }) {
   const [keyboardLockState, setKeyboardLockState] =
@@ -149,6 +156,13 @@ export function useSessionInputClipboard({
     DEFAULT_INPUT_MAPPING,
   );
   const [touchMode, setTouchMode] = useState<TouchMode>('pointer');
+  const [inputMode, setInputModeState] = useState<InputMode>(() =>
+    readInputMode(),
+  );
+  const inputModeRef = useRef(inputMode);
+  inputModeRef.current = inputMode;
+  const peerPlatformRef = useRef(peerPlatform);
+  peerPlatformRef.current = peerPlatform;
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const input = useRef<RemoteInput | undefined>(undefined);
@@ -184,6 +198,14 @@ export function useSessionInputClipboard({
     setStickyModifiers([]);
   }, []);
 
+  const focusInputTarget = useCallback(() => {
+    if (typeof input.current?.focusInput === 'function') {
+      input.current.focusInput();
+      return;
+    }
+    canvas.current?.focus({ preventScroll: true });
+  }, [canvas]);
+
   const toggleStickyModifier = useCallback(
     (modifier: StickyModifierKey, refocusCanvas = false) => {
       setStickyModifiers((prev) => {
@@ -193,11 +215,9 @@ export function useSessionInputClipboard({
         stickyModifiersRef.current = next;
         return next;
       });
-      if (refocusCanvas && canvas.current && !document.hidden) {
-        canvas.current.focus({ preventScroll: true });
-      }
+      if (refocusCanvas && !document.hidden) focusInputTarget();
     },
-    [canvas],
+    [focusInputTarget],
   );
 
   const releaseVirtualKeyboard = useCallback(
@@ -281,6 +301,11 @@ export function useSessionInputClipboard({
           ),
         clear: clearStickyModifiers,
       },
+      {
+        inputMode: inputModeRef.current,
+        peerPlatform: peerPlatformRef.current,
+        onText: (value) => post({ type: 'text', text: value }),
+      },
     );
     input.current = handler;
     return () => {
@@ -298,6 +323,23 @@ export function useSessionInputClipboard({
   ]);
 
   useEffect(() => {
+    if (typeof input.current?.setInputMode === 'function')
+      input.current.setInputMode(inputMode);
+  }, [inputMode]);
+
+  useEffect(() => {
+    if (typeof input.current?.setPeerPlatform === 'function')
+      input.current.setPeerPlatform(peerPlatform);
+  }, [peerPlatform]);
+
+  const setInputMode = useCallback((mode: InputMode) => {
+    setInputModeState(mode);
+    writeInputMode(mode);
+    if (typeof input.current?.setInputMode === 'function')
+      input.current.setInputMode(mode);
+  }, []);
+
+  useEffect(() => {
     const element = canvas.current;
     if (
       !connected ||
@@ -313,12 +355,14 @@ export function useSessionInputClipboard({
     }
     const current = generation.current;
     const onKey = (event: KeyboardEvent) => {
+      const inputElement = input.current?.getInputElement?.();
       if (
         current !== generation.current ||
         document.hidden ||
         !document.hasFocus() ||
-        event.target !== element ||
-        document.activeElement !== element
+        (event.target !== element && event.target !== inputElement) ||
+        (document.activeElement !== element &&
+          document.activeElement !== inputElement)
       )
         return;
       if (
@@ -351,14 +395,14 @@ export function useSessionInputClipboard({
               document.hasFocus() &&
               shortcutGuideOwner.current === undefined
             ) {
-              canvas.current?.focus({ preventScroll: true });
+              focusInputTarget();
             }
           });
         }
       }, SHORTCUT_HINT_AUTO_DISMISS_MS);
     };
-    element.addEventListener('keydown', onKey, true);
-    return () => element.removeEventListener('keydown', onKey, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [
     connected,
     visible,
@@ -368,6 +412,7 @@ export function useSessionInputClipboard({
     surfaceRef,
     closeShortcutGuide,
     clearStickyModifiers,
+    focusInputTarget,
   ]);
 
   useEffect(() => {
@@ -427,6 +472,8 @@ export function useSessionInputClipboard({
         }
         setKeyboardLockState(nextState);
       },
+      undefined,
+      () => input.current?.getInputElement?.(),
     );
     keyboardLock.current = lock;
     return () => {
@@ -445,7 +492,14 @@ export function useSessionInputClipboard({
   useEffect(() => {
     const element = canvas.current;
     if (!element || !connected || !visible || !displayReady) return;
+    const isImeTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement && target.dataset.webClientIme === 'true';
+    const isSessionTarget = (target: EventTarget | null) =>
+      target === element ||
+      target === input.current?.getInputElement?.() ||
+      isImeTarget(target);
     const paste = async (event: ClipboardEvent) => {
+      if (!isSessionTarget(event.target)) return;
       event.preventDefault();
       if (readingPaste.current) return;
       if (!clipboardEnabledRef.current) return;
@@ -500,12 +554,15 @@ export function useSessionInputClipboard({
         if (valid()) readingPaste.current = false;
       }
     };
-    element.addEventListener('paste', paste);
-    element.addEventListener('blur', cancelPaste);
+    const focusOut = (event: FocusEvent) => {
+      if (isSessionTarget(event.target)) cancelPaste();
+    };
+    document.addEventListener('paste', paste, true);
+    document.addEventListener('focusout', focusOut);
     window.addEventListener('blur', cancelPaste);
     return () => {
-      element.removeEventListener('paste', paste);
-      element.removeEventListener('blur', cancelPaste);
+      document.removeEventListener('paste', paste, true);
+      document.removeEventListener('focusout', focusOut);
       window.removeEventListener('blur', cancelPaste);
       cancelPaste();
     };
@@ -627,6 +684,7 @@ export function useSessionInputClipboard({
     const focus = () => {
       if (current !== generation.current || input.current !== owner) return;
       const active = document.activeElement;
+      const inputElement = input.current?.getInputElement?.();
       if (
         current !== generation.current ||
         document.hidden ||
@@ -636,10 +694,11 @@ export function useSessionInputClipboard({
         workspace.querySelector('[data-tool-open="true"]') ||
         (active !== activationFocus &&
           active !== canvas.current &&
+          active !== inputElement &&
           active !== document.body)
       )
         return;
-      canvas.current?.focus({ preventScroll: true });
+      focusInputTarget();
       keyboardLock.current?.activate();
     };
     if (document.fullscreenElement === workspace) {
@@ -695,7 +754,7 @@ export function useSessionInputClipboard({
         document.activeElement === active ||
         document.activeElement === document.body
       )
-        canvas.current?.focus({ preventScroll: true });
+        focusInputTarget();
     });
   };
 
@@ -782,7 +841,7 @@ export function useSessionInputClipboard({
         input.current === handler &&
         !!handler,
       onFocusReady: () => {
-        canvas.current?.focus({ preventScroll: true });
+        focusInputTarget();
         if (inputAllowed) {
           const api = (
             navigator as Navigator & {
@@ -838,6 +897,9 @@ export function useSessionInputClipboard({
     setClipboardFallback,
     pasteStatus,
     inputMapping,
+    inputMode,
+    setInputMode,
+    focusInput: focusInputTarget,
     touchMode,
     keyboardOpen,
     setKeyboardOpen,

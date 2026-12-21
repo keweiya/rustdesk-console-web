@@ -2,7 +2,12 @@
 import './dom-test-encoding';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { hbb } from '../protocol';
-import { modifiers, RemoteInput, remotePoint } from './input';
+import {
+  modifiers,
+  RemoteInput,
+  type RemoteInputOptions,
+  remotePoint,
+} from './input';
 
 const handlers: RemoteInput[] = [];
 test('进入画面取得焦点，离开释放；不抢密码、菜单和路径输入', () => {
@@ -128,7 +133,7 @@ afterEach(() => {
   handlers.length = 0;
   document.body.replaceChildren();
 });
-function setup(platform = 'Win32') {
+function setup(platform = 'Win32', options?: RemoteInputOptions) {
   const canvas = document.createElement('canvas');
   document.body.appendChild(canvas);
   canvas.tabIndex = 0;
@@ -143,6 +148,8 @@ function setup(platform = 'Win32') {
     (value) => sent.push(value),
     undefined,
     platform,
+    undefined,
+    options,
   );
   handlers.push(handler);
   return { canvas, sent, handler };
@@ -503,4 +510,148 @@ test('sticky Shift preserves keyboard layout and uppercase letters without short
   } finally {
     handler.dispose();
   }
+});
+
+test('本机输入法模式使用隐藏输入框提交最终文本并保留快捷键', () => {
+  const texts: string[] = [];
+  const { canvas, sent, handler } = setup('Win32', {
+    inputMode: 'local',
+    onText: (text) => texts.push(text),
+  });
+  canvas.dispatchEvent(new Event('pointerenter'));
+  const input = document.querySelector(
+    'textarea[data-web-client-ime]',
+  ) as HTMLTextAreaElement;
+  expect(input).toBeTruthy();
+  expect(document.activeElement).toBe(input);
+
+  const plain = new KeyboardEvent('keydown', {
+    code: 'KeyA',
+    key: 'a',
+    bubbles: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(plain);
+  expect(plain.defaultPrevented).toBe(false);
+  expect(sent).toHaveLength(0);
+  input.value = 'a';
+  input.dispatchEvent(
+    new InputEvent('input', { data: 'a', inputType: 'insertText' }),
+  );
+  expect(texts).toEqual(['a']);
+
+  input.dispatchEvent(new CompositionEvent('compositionstart'));
+  input.dispatchEvent(
+    new CompositionEvent('compositionupdate', { data: 'zhong' }),
+  );
+  const composingKey = new KeyboardEvent('keydown', {
+    code: 'KeyA',
+    key: 'a',
+    bubbles: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(composingKey);
+  expect(sent).toHaveLength(0);
+  input.dispatchEvent(new CompositionEvent('compositionend', { data: '中文' }));
+  expect(texts).toEqual(['a', '中文']);
+  // The browser may emit one final input after compositionend; do not send twice.
+  input.dispatchEvent(
+    new InputEvent('input', {
+      data: '中文',
+      inputType: 'insertCompositionText',
+    }),
+  );
+  expect(texts).toEqual(['a', '中文']);
+
+  const shortcut = new KeyboardEvent('keydown', {
+    code: 'KeyC',
+    key: 'c',
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(shortcut);
+  expect(shortcut.defaultPrevented).toBe(true);
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    chr: 'c'.codePointAt(0),
+    down: true,
+    mode: hbb.KeyboardMode.Legacy,
+    modifiers: [hbb.ControlKey.Control],
+  });
+  input.dispatchEvent(
+    new KeyboardEvent('keyup', { code: 'KeyC', key: 'c', ctrlKey: true }),
+  );
+
+  const shift = new KeyboardEvent('keydown', {
+    code: 'ShiftLeft',
+    key: 'Shift',
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(shift);
+  expect(shift.defaultPrevented).toBe(false);
+  expect(sent).toHaveLength(2);
+  handler.dispose();
+});
+
+test('远端按键模式按远端平台发送 Map 键码并配对释放', () => {
+  const { canvas, sent, handler } = setup('Win32', {
+    inputMode: 'remote',
+    peerPlatform: 'Windows',
+  });
+  canvas.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'KeyA',
+      key: 'a',
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(sent[0]?.keyEvent).toMatchObject({
+    chr: 30,
+    down: true,
+    mode: hbb.KeyboardMode.Map,
+  });
+  canvas.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA', key: 'a' }));
+  expect(sent[1]?.keyEvent).toMatchObject({
+    chr: 30,
+    down: false,
+    mode: hbb.KeyboardMode.Map,
+  });
+
+  canvas.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'ControlLeft',
+      key: 'Control',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  canvas.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      code: 'KeyC',
+      key: 'c',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  expect(sent[2]?.keyEvent).toMatchObject({
+    chr: 29,
+    down: true,
+    mode: hbb.KeyboardMode.Map,
+  });
+  expect(sent[3]?.keyEvent).toMatchObject({
+    chr: 46,
+    down: true,
+    mode: hbb.KeyboardMode.Map,
+  });
+  handler.release();
+  expect(sent.at(-1)?.keyEvent).toMatchObject({
+    chr: 46,
+    down: false,
+    mode: hbb.KeyboardMode.Map,
+  });
 });

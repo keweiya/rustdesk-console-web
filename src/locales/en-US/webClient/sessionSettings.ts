@@ -173,4 +173,11 @@ export default {
   'webClient.qualityBalanced': 'Balanced',
   'webClient.qualityBest': 'Best quality',
   'webClient.frameRate': 'Frame rate limit',
+  'webClient.inputMode': 'Input mode',
+  'webClient.inputModeLocal': 'Local input method',
+  'webClient.inputModeRemote': 'Remote keys',
+  'webClient.inputModeLocalHint':
+    'Use this computer’s input method. Committed text is sent to the remote device.',
+  'webClient.inputModeRemoteHint':
+    'Send physical keys to the remote device. Use for the remote input method, a VM, or BIOS.',
 };

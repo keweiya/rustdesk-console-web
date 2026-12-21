@@ -178,4 +178,11 @@ export default {
   'webClient.qualityBalanced': 'Equilibrada',
   'webClient.qualityBest': 'Máxima calidad',
   'webClient.frameRate': 'Límite de FPS',
+  'webClient.inputMode': 'Modo de entrada',
+  'webClient.inputModeLocal': 'Método de entrada local',
+  'webClient.inputModeRemote': 'Teclas remotas',
+  'webClient.inputModeLocalHint':
+    'Usa el método de entrada de este equipo; el texto confirmado se envía al dispositivo remoto.',
+  'webClient.inputModeRemoteHint':
+    'Envía pulsaciones físicas al dispositivo remoto; úsalo con su método de entrada, una máquina virtual o la BIOS.',
 };

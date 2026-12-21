@@ -181,4 +181,11 @@ export default {
   'webClient.qualityBalanced': 'Équilibrée',
   'webClient.qualityBest': 'Qualité maximale',
   'webClient.frameRate': 'Limite d’images/s',
+  'webClient.inputMode': 'Mode de saisie',
+  'webClient.inputModeLocal': 'Méthode de saisie locale',
+  'webClient.inputModeRemote': 'Touches distantes',
+  'webClient.inputModeLocalHint':
+    'Utilisez la méthode de saisie de cet ordinateur ; le texte validé est envoyé à l’appareil distant.',
+  'webClient.inputModeRemoteHint':
+    'Envoie les touches physiques à l’appareil distant ; à utiliser avec sa méthode de saisie, une VM ou le BIOS.',
 };

@@ -153,4 +153,11 @@ export default {
   'webClient.qualityBalanced': '均衡',
   'webClient.qualityBest': '最佳',
   'webClient.frameRate': '帧率上限',
+  'webClient.inputMode': '输入方式',
+  'webClient.inputModeLocal': '本机输入法',
+  'webClient.inputModeRemote': '远端按键',
+  'webClient.inputModeLocalHint':
+    '使用本机输入法输入，候选词在浏览器中显示，提交后以文字发送到远端。',
+  'webClient.inputModeRemoteHint':
+    '向远端发送物理按键，适合使用远端输入法、虚拟机或 BIOS。',
 };

@@ -1,6 +1,7 @@
 import { ControlOutlined } from '@ant-design/icons';
 import { Button, Switch } from 'antd';
 import React from 'react';
+import type { InputMode } from '@/features/web-client/input/input-mode';
 import type { InputMapping } from '@/features/web-client/input/mapping';
 import type { TouchMode } from '@/features/web-client/input/touch';
 import type { SessionCommand } from '@/features/web-client/worker/contract';
@@ -37,6 +38,8 @@ export interface InputPanelProps {
   onToggleCapture: () => void;
   inputMapping: InputMapping;
   onUpdateInputMapping: (change: Partial<InputMapping>) => void;
+  inputMode: InputMode;
+  onInputModeChange: (mode: InputMode) => void;
   onOpenScreenKeyboard: () => void;
   touchMode: TouchMode;
   onTouchModeChange: (mode: TouchMode) => void;
@@ -60,6 +63,8 @@ export function InputIslandPanel({
   onToggleCapture,
   inputMapping,
   onUpdateInputMapping,
+  inputMode,
+  onInputModeChange,
   onOpenScreenKeyboard,
   touchMode,
   onTouchModeChange,
@@ -97,6 +102,43 @@ export function InputIslandPanel({
             );
           })}
         </div>
+      </section>
+
+      <section className={styles.panelSection}>
+        <h4>{text('inputMode', 'Input mode')}</h4>
+        <fieldset
+          className={styles.segmentGroup}
+          aria-label={text('inputMode', 'Input mode')}
+        >
+          {(
+            [
+              ['local', 'inputModeLocal', 'Local input method'],
+              ['remote', 'inputModeRemote', 'Remote keys'],
+            ] as const
+          ).map(([value, key, fallback]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={inputMode === value}
+              data-input-mode={value}
+              disabled={!inputAllowed || !displayReady}
+              onClick={() => onInputModeChange(value)}
+            >
+              {text(key, fallback)}
+            </button>
+          ))}
+        </fieldset>
+        <p className={styles.panelHint}>
+          {inputMode === 'local'
+            ? text(
+                'inputModeLocalHint',
+                'Use this computer’s input method; committed text is sent to the remote device.',
+              )
+            : text(
+                'inputModeRemoteHint',
+                'Send physical keys to the remote device; use the remote input method, a VM, or BIOS.',
+              )}
+        </p>
       </section>
 
       <section className={styles.panelSection}>
